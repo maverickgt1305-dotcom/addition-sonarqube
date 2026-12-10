@@ -13,7 +13,7 @@ pipeline {
 
     stages {
 
-        // Stage 1: Checkout source code
+        // Stage 1: Checkout
         stage('Checkout') {
             steps {
                 echo 'Checking out source code...'
@@ -40,8 +40,8 @@ pipeline {
             }
         }
 
-        // Stage 4: Login and Push to Docker Hub
-        stage('Docker Hub Login and Push') {
+        // Stage 4: Check Jenkins credentials
+        stage('Check Docker Credentials') {
             steps {
                 withCredentials([usernamePassword(
                     credentialsId: 'dockerhub-credentials',
@@ -50,30 +50,26 @@ pipeline {
                 )]) {
 
                     powershell '''
-                        $docker = $env:DOCKER_EXE
+                        Write-Host "Checking Docker username..."
 
-                        # Docker Hub Login
-                        $env:DOCKER_PASSWORD | & $docker login `
-                            --username $env:DOCKER_USERNAME `
-                            --password-stdin
-
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Docker Hub login failed"
+                        if ($env:DOCKER_USERNAME -eq "abdulrahman1305") {
+                            Write-Host "Username is correct"
+                        }
+                        else {
+                            Write-Host "Username is incorrect"
                         }
 
-                        Write-Host "Docker Hub login successful!"
+                        Write-Host "Checking password availability..."
 
-                        # Push Docker Image
-                        & $docker push "$env:DOCKER_IMAGE`:latest"
-
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Docker image push failed"
+                        if ([string]::IsNullOrWhiteSpace($env:DOCKER_PASSWORD)) {
+                            Write-Host "Password is EMPTY"
+                            exit 1
+                        }
+                        else {
+                            Write-Host "Password is available"
                         }
 
-                        Write-Host "Docker image pushed successfully!"
-
-                        # Logout
-                        & $docker logout
+                        Write-Host "Password length: $($env:DOCKER_PASSWORD.Length)"
                     '''
                 }
             }
@@ -82,11 +78,11 @@ pipeline {
 
     post {
         success {
-            echo 'SUCCESS: Docker image pushed to Docker Hub!'
+            echo 'Docker image built and credential checks passed!'
         }
 
         failure {
-            echo 'FAILURE: Docker pipeline failed!'
+            echo 'Docker pipeline failed!'
         }
     }
 }
