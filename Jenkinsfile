@@ -39,20 +39,20 @@ pipeline {
                 )]) {
                     powershell '''
                         New-Item -ItemType Directory -Force -Path $env:DOCKER_CONFIG | Out-Null
-
+                    
                         $user = $env:DOCKER_USERNAME.Trim()
                         $pass = $env:DOCKER_PASSWORD.Trim()
-                        Write-Host "User: [$user]  Password length: $($pass.Length)"
-
+                        Write-Host "User: [$user]  Length: $($pass.Length)  Starts: $($pass.Substring(0,9))  Ends: $($pass.Substring($pass.Length-4))"
+                    
                         $pass | & $env:DOCKER_EXE login --username $user --password-stdin
                         if ($LASTEXITCODE -ne 0) { throw "Docker Hub login failed" }
-
+                    
                         & $env:DOCKER_EXE push "${env:DOCKER_REPO}:${env:BUILD_NUMBER}"
                         if ($LASTEXITCODE -ne 0) { throw "Push of build-number tag failed" }
-
+                    
                         & $env:DOCKER_EXE push "${env:DOCKER_REPO}:latest"
                         if ($LASTEXITCODE -ne 0) { throw "Push of latest tag failed" }
-
+                    
                         Write-Host "Both images pushed successfully"
                     '''
                 }
