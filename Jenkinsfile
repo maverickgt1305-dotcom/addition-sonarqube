@@ -13,6 +13,7 @@ pipeline {
 
     stages {
 
+        // Stage 1: Checkout source code
         stage('Checkout') {
             steps {
                 echo 'Checking out source code...'
@@ -20,6 +21,7 @@ pipeline {
             }
         }
 
+        // Stage 2: Build Java application
         stage('Build') {
             steps {
                 echo 'Building Java application...'
@@ -27,13 +29,18 @@ pipeline {
             }
         }
 
+        // Stage 3: Build Docker image
         stage('Docker Build') {
             steps {
                 echo 'Building Docker image...'
-                bat '"%DOCKER_EXE%" build -t %DOCKER_IMAGE%:latest .'
+
+                bat '''
+                "%DOCKER_EXE%" build -t %DOCKER_IMAGE%:latest .
+                '''
             }
         }
 
+        // Stage 4: Login and Push to Docker Hub
         stage('Docker Hub Login and Push') {
             steps {
                 withCredentials([usernamePassword(
@@ -41,20 +48,32 @@ pipeline {
                     usernameVariable: 'DOCKER_USERNAME',
                     passwordVariable: 'DOCKER_PASSWORD'
                 )]) {
+
                     powershell '''
-                        $env:DOCKER_PASSWORD | & "$env:DOCKER_EXE" login -u $env:DOCKER_USERNAME --password-stdin
+                        $docker = $env:DOCKER_EXE
+
+                        # Docker Hub Login
+                        $env:DOCKER_PASSWORD | & $docker login `
+                            --username $env:DOCKER_USERNAME `
+                            --password-stdin
 
                         if ($LASTEXITCODE -ne 0) {
-                            exit $LASTEXITCODE
+                            throw "Docker Hub login failed"
                         }
 
-                        & "$env:DOCKER_EXE" push "$env:DOCKER_IMAGE`:latest"
+                        Write-Host "Docker Hub login successful!"
+
+                        # Push Docker Image
+                        & $docker push "$env:DOCKER_IMAGE`:latest"
 
                         if ($LASTEXITCODE -ne 0) {
-                            exit $LASTEXITCODE
+                            throw "Docker image push failed"
                         }
 
-                        & "$env:DOCKER_EXE" logout
+                        Write-Host "Docker image pushed successfully!"
+
+                        # Logout
+                        & $docker logout
                     '''
                 }
             }
@@ -63,10 +82,11 @@ pipeline {
 
     post {
         success {
-            echo 'Docker image successfully pushed to Docker Hub!'
+            echo 'SUCCESS: Docker image pushed to Docker Hub!'
         }
+
         failure {
-            echo 'Docker pipeline failed!'
+            echo 'FAILURE: Docker pipeline failed!'
         }
     }
 }
