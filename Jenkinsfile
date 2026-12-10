@@ -6,9 +6,14 @@ pipeline {
         maven 'Maven'
     }
 
+    environment {
+        DOCKER_IMAGE = 'abdulrahman1305/addition-project'
+        DOCKER_EXE = 'C:\\Users\\ABDUL RAHMAN MR\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+    }
+
     stages {
 
-        stage('SCM Checkout') {
+        stage('Checkout') {
             steps {
                 echo 'Checking out source code...'
                 checkout scm
@@ -17,17 +22,40 @@ pipeline {
 
         stage('Build') {
             steps {
-                echo 'Building Maven project...'
+                echo 'Building Java application...'
                 bat 'mvn clean package'
             }
         }
 
-        stage('SonarQube Analysis') {
+        stage('Docker Build') {
             steps {
-                echo 'Running SonarQube Analysis...'
+                echo 'Building Docker image...'
+                bat '"%DOCKER_EXE%" build -t %DOCKER_IMAGE%:latest .'
+            }
+        }
 
-                withSonarQubeEnv('SonarQube-Local') {
-                    bat 'mvn org.sonarsource.scanner.maven:sonar-maven-plugin:5.8.0.7211:sonar -Dsonar.projectKey=addition-SonarQube'
+        stage('Docker Hub Login and Push') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-credentials',
+                    usernameVariable: 'DOCKER_USERNAME',
+                    passwordVariable: 'DOCKER_PASSWORD'
+                )]) {
+                    powershell '''
+                        $env:DOCKER_PASSWORD | & "$env:DOCKER_EXE" login -u $env:DOCKER_USERNAME --password-stdin
+
+                        if ($LASTEXITCODE -ne 0) {
+                            exit $LASTEXITCODE
+                        }
+
+                        & "$env:DOCKER_EXE" push "$env:DOCKER_IMAGE`:latest"
+
+                        if ($LASTEXITCODE -ne 0) {
+                            exit $LASTEXITCODE
+                        }
+
+                        & "$env:DOCKER_EXE" logout
+                    '''
                 }
             }
         }
@@ -35,11 +63,10 @@ pipeline {
 
     post {
         success {
-            echo 'Pipeline completed successfully!'
+            echo 'Docker image successfully pushed to Docker Hub!'
         }
-
         failure {
-            echo 'Pipeline failed!'
+            echo 'Docker pipeline failed!'
         }
     }
 }
