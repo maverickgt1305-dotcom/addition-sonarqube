@@ -45,7 +45,8 @@ pipeline {
                         $password = $env:DOCKER_PASSWORD
                         $bytes = [System.Text.Encoding]::UTF8.GetBytes($password)
                         $sha = [System.Security.Cryptography.SHA256]::Create()
-                        $hash = [Convert]::ToHexString($sha.ComputeHash($bytes))
+                        $hashBytes = $sha.ComputeHash($bytes)
+                        $hash = [BitConverter]::ToString($hashBytes).Replace("-", "")
 
                         Write-Host "Username: $env:DOCKER_USERNAME"
                         Write-Host "Password length: $($password.Length)"
@@ -60,7 +61,7 @@ pipeline {
 
     post {
         success {
-            echo 'BUILD SUCCESSFUL: Docker image built and credentials checked.'
+            echo 'BUILD SUCCESSFUL: Credentials checked.'
         }
 
         failure {
