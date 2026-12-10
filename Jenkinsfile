@@ -15,26 +15,23 @@ pipeline {
 
         stage('Checkout') {
             steps {
-                echo 'Checking out source code...'
                 checkout scm
             }
         }
 
         stage('Build') {
             steps {
-                echo 'Building Java application...'
                 bat 'mvn clean package'
             }
         }
 
         stage('Docker Build') {
             steps {
-                echo 'Building Docker image...'
                 bat '"%DOCKER_EXE%" build -t %DOCKER_IMAGE%:latest .'
             }
         }
 
-        stage('Check Docker Credentials') {
+        stage('Docker Login') {
             steps {
                 withCredentials([usernamePassword(
                     credentialsId: 'dockerhub-credentials',
@@ -42,30 +39,37 @@ pipeline {
                     passwordVariable: 'DOCKER_PASSWORD'
                 )]) {
                     powershell '''
+                        $docker = $env:DOCKER_EXE
                         $password = $env:DOCKER_PASSWORD
-                        $bytes = [System.Text.Encoding]::UTF8.GetBytes($password)
-                        $sha = [System.Security.Cryptography.SHA256]::Create()
-                        $hashBytes = $sha.ComputeHash($bytes)
-                        $hash = [BitConverter]::ToString($hashBytes).Replace("-", "")
 
-                        Write-Host "Username: $env:DOCKER_USERNAME"
-                        Write-Host "Password length: $($password.Length)"
-                        Write-Host "Password SHA256: $hash"
+                        $password | & $docker login `
+                            --username $env:DOCKER_USERNAME `
+                            --password-stdin
 
-                        $sha.Dispose()
+                        if ($LASTEXITCODE -ne 0) {
+                            throw "Docker Hub login failed"
+                        }
+
+                        Write-Host "Docker Hub login successful!"
                     '''
                 }
+            }
+        }
+
+        stage('Docker Push') {
+            steps {
+                bat '"%DOCKER_EXE%" push %DOCKER_IMAGE%:latest'
             }
         }
     }
 
     post {
         success {
-            echo 'BUILD SUCCESSFUL: Credentials checked.'
+            echo 'SUCCESS: Docker image pushed to Docker Hub!'
         }
 
         failure {
-            echo 'BUILD FAILED: Check the console output.'
+            echo 'FAILURE: Docker pipeline failed!'
         }
     }
 }
