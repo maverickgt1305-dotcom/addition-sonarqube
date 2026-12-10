@@ -34,40 +34,24 @@ pipeline {
             }
         }
 
-        stage('Docker Hub Login and Push') {
+        stage('Check Docker Credentials') {
             steps {
                 withCredentials([usernamePassword(
                     credentialsId: 'dockerhub-credentials',
                     usernameVariable: 'DOCKER_USERNAME',
                     passwordVariable: 'DOCKER_PASSWORD'
                 )]) {
-
                     powershell '''
-                        $docker = $env:DOCKER_EXE
-                        $username = $env:DOCKER_USERNAME.Trim()
-                        $password = $env:DOCKER_PASSWORD.Trim()
+                        $password = $env:DOCKER_PASSWORD
+                        $bytes = [System.Text.Encoding]::UTF8.GetBytes($password)
+                        $sha = [System.Security.Cryptography.SHA256]::Create()
+                        $hash = [Convert]::ToHexString($sha.ComputeHash($bytes))
 
-                        Write-Host "Logging in to Docker Hub..."
+                        Write-Host "Username: $env:DOCKER_USERNAME"
+                        Write-Host "Password length: $($password.Length)"
+                        Write-Host "Password SHA256: $hash"
 
-                        $password | & $docker login --username $username --password-stdin
-
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Docker Hub login failed"
-                        }
-
-                        Write-Host "Docker Hub login successful!"
-
-                        Write-Host "Pushing Docker image..."
-
-                        & $docker push "$env:DOCKER_IMAGE`:latest"
-
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Docker image push failed"
-                        }
-
-                        Write-Host "Docker image pushed successfully!"
-
-                        & $docker logout
+                        $sha.Dispose()
                     '''
                 }
             }
@@ -76,11 +60,11 @@ pipeline {
 
     post {
         success {
-            echo 'SUCCESS: Docker image pushed to Docker Hub!'
+            echo 'BUILD SUCCESSFUL: Docker image built and credentials checked.'
         }
 
         failure {
-            echo 'FAILURE: Docker pipeline failed!'
+            echo 'BUILD FAILED: Check the console output.'
         }
     }
 }
