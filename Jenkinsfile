@@ -2,36 +2,35 @@ pipeline {
     agent any
 
     tools {
-        jdk 'JDK-25'
+        jdk 'JDK-25'      // must match the name in Manage Jenkins > Tools
         maven 'Maven'
     }
 
     environment {
-        DOCKER_IMAGE = 'abdulrahman1305/addition-project'
-        DOCKER_EXE = 'C:\\Users\\ABDUL RAHMAN MR\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+        DOCKER_REPO   = 'abdulrahman1305/addition-project'
+        DOCKER_EXE    = 'C:\\Users\\ABDUL RAHMAN MR\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+        DOCKER_CONFIG = "${WORKSPACE}\\.docker"   // avoids SYSTEM-account credential store issues
     }
 
     stages {
-
         stage('Checkout') {
-            steps {
-                checkout scm
+            steps { checkout scm }
+        }
+
+        stage('Maven Build and Test') {
+            steps { bat 'mvn clean package' }
+            post {
+                always { junit '**/target/surefire-reports/*.xml' }
             }
         }
 
-        stage('Build') {
+        stage('Docker Image Build') {
             steps {
-                bat 'mvn clean package'
+                bat '"%DOCKER_EXE%" build -t %DOCKER_REPO%:%BUILD_NUMBER% -t %DOCKER_REPO%:latest .'
             }
         }
 
-        stage('Docker Build') {
-            steps {
-                bat '"%DOCKER_EXE%" build -t %DOCKER_IMAGE%:latest .'
-            }
-        }
-
-        stage('Docker Login') {
+        stage('Docker Hub Login and Push') {
             steps {
                 withCredentials([usernamePassword(
                     credentialsId: 'dockerhub-credentials',
@@ -39,37 +38,32 @@ pipeline {
                     passwordVariable: 'DOCKER_PASSWORD'
                 )]) {
                     powershell '''
-                        $docker = $env:DOCKER_EXE
-                        $password = $env:DOCKER_PASSWORD
+                        New-Item -ItemType Directory -Force -Path $env:DOCKER_CONFIG | Out-Null
 
-                        $password | & $docker login `
-                            --username $env:DOCKER_USERNAME `
-                            --password-stdin
+                        Write-Host "Logging in to Docker Hub as $env:DOCKER_USERNAME"
+                        $env:DOCKER_PASSWORD | & $env:DOCKER_EXE login --username $env:DOCKER_USERNAME --password-stdin
+                        if ($LASTEXITCODE -ne 0) { throw "Docker Hub login failed" }
 
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Docker Hub login failed"
-                        }
+                        & $env:DOCKER_EXE push "${env:DOCKER_REPO}:${env:BUILD_NUMBER}"
+                        if ($LASTEXITCODE -ne 0) { throw "Push of build-number tag failed" }
 
-                        Write-Host "Docker Hub login successful!"
+                        & $env:DOCKER_EXE push "${env:DOCKER_REPO}:latest"
+                        if ($LASTEXITCODE -ne 0) { throw "Push of latest tag failed" }
+
+                        Write-Host "Both images pushed successfully"
                     '''
                 }
             }
-        }
-
-        stage('Docker Push') {
-            steps {
-                bat '"%DOCKER_EXE%" push %DOCKER_IMAGE%:latest'
+            post {
+                always {
+                    bat '"%DOCKER_EXE%" logout'
+                }
             }
         }
     }
 
     post {
-        success {
-            echo 'SUCCESS: Docker image pushed to Docker Hub!'
-        }
-
-        failure {
-            echo 'FAILURE: Docker pipeline failed!'
-        }
+        success { echo 'SUCCESS: Docker images pushed to Docker Hub!' }
+        failure { echo 'FAILURE: Check Console Output.' }
     }
 }
